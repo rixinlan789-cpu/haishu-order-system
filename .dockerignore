@@ -1,0 +1,16 @@
+**
+!requirements.txt
+!manage.py
+!server.py
+!assets/
+!assets/reception.xlsx
+!web/
+!web/*
+!core/
+!core/**/*.py
+!core/*.py
+!deploy/
+!deploy/start.sh
+**/__pycache__/
+**/*.pyc
+

@@ -1,0 +1,79 @@
+name: haishu
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: meals
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      APP_PASSWORD: ${PGPASSWORD:?}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./deploy/db-init.sh:/docker-entrypoint-initdb.d/01-init.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -h 127.0.0.1 -U postgres -d meals"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+    networks: [storage]
+  app:
+    build: .
+    restart: unless-stopped
+    environment:
+      HAISHU_LIVE: "1"
+      HAISHU_DATA: /data
+      BACKUP_DIR: /vault
+      PUBLIC_HOST: ${PUBLIC_HOST:?}
+      SECRET_KEY: ${SECRET_KEY:?}
+      BACKUP_KEY: ${BACKUP_KEY:?}
+      ADMIN1: ${ADMIN1:?}
+      PASS1: ${PASS1:?}
+      PGHOST: db
+      PGDATABASE: meals
+      PGUSER: meals
+      PGPASSWORD: ${PGPASSWORD:?}
+      PROXY_IP: 172.30.84.2
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      gateway:
+        ipv4_address: 172.30.84.3
+      storage: {}
+    volumes:
+      - photos:/data
+      - vault:/vault
+    healthcheck:
+      test: ["CMD","python","-c","from pathlib import Path;import time; p=Path('/data/heartbeat');assert time.time()-p.stat().st_mtime<150"]
+      interval: 30s
+      timeout: 8s
+      retries: 3
+      start_period: 60s
+  nginx:
+    image: nginx:stable-alpine
+    restart: unless-stopped
+    environment:
+      PUBLIC_HOST: ${PUBLIC_HOST:?}
+      NGINX_ENVSUBST_FILTER: ^PUBLIC_HOST$
+    networks:
+      gateway:
+        ipv4_address: 172.30.84.2
+    depends_on:
+      app:
+        condition: service_healthy
+    ports: ["80:80","443:443"]
+    volumes:
+      - ./tls:/etc/nginx/tls:ro
+      - ./deploy/nginx.conf:/etc/nginx/templates/default.conf.template:ro
+networks:
+  storage:
+    internal: true
+  gateway:
+    ipam:
+      config:
+        - subnet: 172.30.84.0/24
+volumes:
+  pgdata: {}
+  photos: {}
+  vault: {}
+
